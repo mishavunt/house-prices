@@ -50,10 +50,17 @@ def _(X, categorical):
 
 
 @app.cell
-def _(X, train_test_split, y):
+def _(X, np, train_test_split, y):
     X_tmp, X_test, y_tmp, y_test = train_test_split(X, y, test_size=0.2, shuffle=True, random_state=42)
     X_train, X_val, y_train, y_val = train_test_split(X_tmp, y_tmp,test_size=0.25, shuffle=True, random_state=42)
-    return X_train, X_val, y_train, y_val
+
+    y_train_log = np.log1p(y_train)
+
+
+    mask = X_train["GrLivArea"] < 4000
+    X_train = X_train[mask]
+    y_train_log = y_train_log[mask]
+    return X_train, X_val, y_train, y_train_log, y_val
 
 
 @app.cell
@@ -64,11 +71,13 @@ def _(
     X_val,
     categorical,
     np,
+    pd,
     root_mean_squared_error,
-    y_train,
+    y_train_log,
     y_val,
 ):
-    y_train_log = np.log1p(y_train)
+    oof = pd.Series(0.0, index=X_train.index)
+
     kf = KFold(n_splits=5, shuffle=True, random_state=42)
     fold_rmse1 = []
     for tr_idx, va_idx in kf.split(X_train):
@@ -82,9 +91,10 @@ def _(
             early_stopping_rounds=150,
         )
         pred = model.predict(X_train.iloc[va_idx])
+        oof.iloc[va_idx] = pred
         fold_rmse1.append(root_mean_squared_error(y_train_log.iloc[va_idx], pred))
         print(f"Num trees: {model.best_iteration_}")
-    return fold_rmse1, y_train_log
+    return fold_rmse1, oof
 
 
 @app.cell
@@ -99,8 +109,26 @@ def _(y_train_log):
 
 
 @app.cell
-def _():
-    return
+def _(oof, root_mean_squared_error, y_train_log):
+    print((oof==0).sum())
+    print(root_mean_squared_error(y_train_log, oof))
+
+
+@app.cell
+def _(oof, y_train_log):
+    errors = y_train_log - oof
+    worst = errors.abs().sort_values(ascending=False).head(10).index
+    worst
+    return errors, worst
+
+
+@app.cell
+def _(X_train, errors, np, oof, worst, y_train):
+    result = X_train.loc[worst, ["GrLivArea", "OverallQual", "Neighborhood"]]
+    result["real price"] = y_train.loc[worst].round()
+    result["pred price"] = np.expm1(oof.loc[worst]).round()
+    result["errors"] = errors.loc[worst]
+    result
 
 
 if __name__ == "__main__":
