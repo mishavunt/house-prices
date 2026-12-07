@@ -1,0 +1,107 @@
+import marimo
+
+__generated_with = "0.26.1"
+app = marimo.App(width="medium")
+
+
+@app.cell
+def _():
+    from sklearn.model_selection import train_test_split, cross_val_score, KFold
+    from catboost import CatBoostRegressor
+    import lightgbm as lgb
+    from xgboost import XGBRegressor
+    import pandas as pd
+    from sklearn.metrics import mean_squared_error, root_mean_squared_error
+    import numpy as np
+
+    return (
+        CatBoostRegressor,
+        KFold,
+        np,
+        pd,
+        root_mean_squared_error,
+        train_test_split,
+    )
+
+
+@app.cell
+def _(pd):
+    train = pd.read_csv("data/train.csv")
+    y = train["SalePrice"]
+    X=train.drop(columns=["SalePrice"])
+    return X, y
+
+
+@app.cell
+def _(X):
+    X.dtypes
+
+
+@app.cell
+def _(X):
+    categorical = X.select_dtypes(exclude=["int64", "float64"]).columns
+    categorical = list(categorical)
+    return (categorical,)
+
+
+@app.cell
+def _(X, categorical):
+    X[categorical] = X[categorical].fillna("None")
+
+
+@app.cell
+def _(X, train_test_split, y):
+    X_tmp, X_test, y_tmp, y_test = train_test_split(X, y, test_size=0.2, shuffle=True, random_state=42)
+    X_train, X_val, y_train, y_val = train_test_split(X_tmp, y_tmp,test_size=0.25, shuffle=True, random_state=42)
+    return X_train, X_val, y_train, y_val
+
+
+@app.cell
+def _(
+    CatBoostRegressor,
+    KFold,
+    X_train,
+    X_val,
+    categorical,
+    np,
+    root_mean_squared_error,
+    y_train,
+    y_val,
+):
+    y_train_log = np.log1p(y_train)
+    kf = KFold(n_splits=5, shuffle=True, random_state=42)
+    fold_rmse1 = []
+    for tr_idx, va_idx in kf.split(X_train):
+        model = CatBoostRegressor(
+            learning_rate=0.05, iterations=4000, depth=5,
+            cat_features=categorical, verbose=False, random_seed=42,
+        )
+        model.fit(
+            X_train.iloc[tr_idx], y_train_log.iloc[tr_idx],
+            eval_set=(X_val, np.log1p(y_val)),
+            early_stopping_rounds=150,
+        )
+        pred = model.predict(X_train.iloc[va_idx])
+        fold_rmse1.append(root_mean_squared_error(y_train_log.iloc[va_idx], pred))
+        print(f"Num trees: {model.best_iteration_}")
+    return fold_rmse1, y_train_log
+
+
+@app.cell
+def _(fold_rmse1, np):
+    print("RMSE по фолдам:", fold_rmse1)
+    print(f"среднее: {np.mean(fold_rmse1):.5f} +- {np.std(fold_rmse1):.5f}")
+
+
+@app.cell
+def _(y_train_log):
+    print(y_train_log.std())
+
+
+@app.cell
+def _():
+    return
+
+
+if __name__ == "__main__":
+    app.run()

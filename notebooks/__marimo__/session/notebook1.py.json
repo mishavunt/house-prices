@@ -1,0 +1,153 @@
+{
+  "version": "1",
+  "metadata": {
+    "marimo_version": "0.26.1",
+    "script_metadata_hash": null
+  },
+  "cells": [
+    {
+      "id": "Hbol",
+      "code_hash": "cde73fddd9b879c432b23793739555a7",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "rkgS",
+      "code_hash": "e5729684920385e30264e0cb9a13cec0",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "ZPzl",
+      "code_hash": "28a6be7f7363dd3c2a12d28ae59cf7dd",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/html": "<marimo-ui-element object-id='ZPzl-0' random-id='8cd160ce-6304-5ce2-a400-bc2e8c0b1c55'><marimo-table data-initial-value='&#91;&#93;' data-label='null' data-data='&quot;&#91;{&#92;&quot;Index0&#92;&quot;:&#92;&quot;Id&#92;&quot;,&#92;&quot;value&#92;&quot;:&#92;&quot;int64&#92;&quot;},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;MSSubClass&#92;&quot;,&#92;&quot;value&#92;&quot;:&#92;&quot;int64&#92;&quot;},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;MSZoning&#92;&quot;,&#92;&quot;value&#92;&quot;:{&#92;&quot;_storage&#92;&quot;:&#92;&quot;python&#92;&quot;,&#92;&quot;_na_value&#92;&quot;:NaN}},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;LotFrontage&#92;&quot;,&#92;&quot;value&#92;&quot;:&#92;&quot;float64&#92;&quot;},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;LotArea&#92;&quot;,&#92;&quot;value&#92;&quot;:&#92;&quot;int64&#92;&quot;},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;Street&#92;&quot;,&#92;&quot;value&#92;&quot;:{&#92;&quot;_storage&#92;&quot;:&#92;&quot;python&#92;&quot;,&#92;&quot;_na_value&#92;&quot;:NaN}},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;Alley&#92;&quot;,&#92;&quot;value&#92;&quot;:{&#92;&quot;_storage&#92;&quot;:&#92;&quot;python&#92;&quot;,&#92;&quot;_na_value&#92;&quot;:NaN}},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;LotShape&#92;&quot;,&#92;&quot;value&#92;&quot;:{&#92;&quot;_storage&#92;&quot;:&#92;&quot;python&#92;&quot;,&#92;&quot;_na_value&#92;&quot;:NaN}},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;LandContour&#92;&quot;,&#92;&quot;value&#92;&quot;:{&#92;&quot;_storage&#92;&quot;:&#92;&quot;python&#92;&quot;,&#92;&quot;_na_value&#92;&quot;:NaN}},{&#92;&quot;Index0&#92;&quot;:&#92;&quot;Utilities&#92;&quot;,&#92;&quot;value&#92;&quot;:{&#92;&quot;_storage&#92;&quot;:&#92;&quot;python&#92;&quot;,&#92;&quot;_na_value&#92;&quot;:NaN}}&#93;&quot;' data-total-rows='80' data-total-columns='1' data-max-columns='50' data-banner-text='&quot;&quot;' data-pagination='true' data-page-size='10' data-field-types='&#91;&#91;&quot;value&quot;,&#91;&quot;string&quot;,&quot;object&quot;&#93;&#93;&#93;' data-show-filters='true' data-show-download='true' data-show-search='true' data-show-column-summaries='true' data-show-data-types='true' data-show-page-size-selector='true' data-show-column-explorer='true' data-show-chart-builder='true' data-row-headers='&#91;&#91;&quot;Index0&quot;,&#91;&quot;string&quot;,&quot;str&quot;&#93;&#93;&#93;' data-hidden-columns='&#91;&#93;' data-has-stable-row-id='false' data-lazy='false' data-preload='false'></marimo-table></marimo-ui-element>"
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "lRaF",
+      "code_hash": "fdc286c15cbdce1e51ce5a278da4e211",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "iZzN",
+      "code_hash": "f55793cdfdef3387570163fb66af485a",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "gbxq",
+      "code_hash": "7d95d31106ebcaf0a0e044e061e60292",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": []
+    },
+    {
+      "id": "vqsC",
+      "code_hash": "9a416b91e3a8eab56f5a1b14d4b0b4d8",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": [
+        {
+          "type": "stream",
+          "name": "stdout",
+          "text": "Num trees: 407\nNum trees: 1514\nNum trees: 549\nNum trees: 589\nNum trees: 3716\n",
+          "mimetype": "text/plain"
+        }
+      ]
+    },
+    {
+      "id": "usjE",
+      "code_hash": "186cf019dcded4743280491537a20b09",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": [
+        {
+          "type": "stream",
+          "name": "stdout",
+          "text": "RMSE \u043f\u043e \u0444\u043e\u043b\u0434\u0430\u043c: [0.11615244599389621, 0.12557230577801068, 0.10203090219040596, 0.17507254788043553, 0.12130356972697144]\n\u0441\u0440\u0435\u0434\u043d\u0435\u0435: 0.12803 +- 0.02482\n",
+          "mimetype": "text/plain"
+        }
+      ]
+    },
+    {
+      "id": "ALYA",
+      "code_hash": "d414afee2c50223728a9fea309794347",
+      "outputs": [
+        {
+          "type": "data",
+          "data": {
+            "text/plain": ""
+          }
+        }
+      ],
+      "console": [
+        {
+          "type": "stream",
+          "name": "stdout",
+          "text": "0.3900283966977487\n",
+          "mimetype": "text/plain"
+        }
+      ]
+    },
+    {
+      "id": "SMwJ",
+      "code_hash": null,
+      "outputs": [],
+      "console": []
+    }
+  ]
+}
