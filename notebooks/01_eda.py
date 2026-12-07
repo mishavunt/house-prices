@@ -50,5 +50,40 @@ def _(np, plt, train):
     axes[1].set_title("Log(1+p) Sale Price")
 
 
+@app.cell
+def _(pd, train):
+    missing = train.isna().sum() 
+    missing = missing[missing > 0].sort_values(ascending=False)
+    missing_df = pd.DataFrame({
+        "count": missing,
+        "percent": (missing / len(train) * 100).round(1)
+    })
+    missing_df
+
+
+@app.cell
+def _(train):
+    numeric = train.select_dtypes(include=["int64", "float64"])
+    corr = numeric.corr()["SalePrice"].drop("SalePrice").sort_values(ascending=False)
+    corr
+    return (numeric,)
+
+
+@app.cell
+def _(numeric):
+    numeric.corr()["GarageCars"]["GarageArea"]
+
+
+@app.cell
+def _(train):
+    clean = train[train["GrLivArea"] < 4000]
+    clean["GrLivArea"].corr(clean["SalePrice"])
+
+
+@app.cell
+def _():
+    return
+
+
 if __name__ == "__main__":
     app.run()
