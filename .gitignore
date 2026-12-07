@@ -11,3 +11,4 @@ catboost_info/
 
 # Virtual environments
 .venv
+__marimo__/

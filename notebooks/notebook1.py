@@ -7,18 +7,20 @@ app = marimo.App(width="medium")
 @app.cell
 def _():
     from sklearn.model_selection import train_test_split, cross_val_score, KFold
-    from catboost import CatBoostRegressor
+    from catboost import CatBoostRegressor, Pool
     import lightgbm as lgb
     from xgboost import XGBRegressor
     import pandas as pd
     from sklearn.metrics import mean_squared_error, root_mean_squared_error
     import numpy as np
+    import matplotlib.pyplot as plt
 
     return (
         CatBoostRegressor,
         KFold,
         np,
         pd,
+        plt,
         root_mean_squared_error,
         train_test_split,
     )
@@ -56,11 +58,11 @@ def _(X, np, train_test_split, y):
 
     y_train_log = np.log1p(y_train)
 
-
+    # after scatter plot and SHAT we decide to split like this
     mask = X_train["GrLivArea"] < 4000
     X_train = X_train[mask]
     y_train_log = y_train_log[mask]
-    return X_train, X_val, y_train, y_train_log, y_val
+    return X_train, X_val, mask, y_train, y_train_log, y_val
 
 
 @app.cell
@@ -127,8 +129,51 @@ def _(X_train, errors, np, oof, worst, y_train):
     result = X_train.loc[worst, ["GrLivArea", "OverallQual", "Neighborhood"]]
     result["real price"] = y_train.loc[worst].round()
     result["pred price"] = np.expm1(oof.loc[worst]).round()
-    result["errors"] = errors.loc[worst]
+    result["errors"] = errors.loc[worst].round(3)
     result
+
+
+@app.cell
+def _():
+    # cbr = CatBoostRegressor(
+    #     learning_rate=0.05, iterations=4000, depth=5,
+    #     cat_features=categorical, verbose=False, random_seed=42,
+    # )
+    # cbr.fit(
+    #     X_train, y_train_log,
+    #     eval_set=(X_val, np.log1p(y_val)),
+    #     early_stopping_rounds=150,
+    # )
+    return
+
+
+@app.cell
+def _():
+    # SHAP
+
+    # row = X_train.loc[[1298]]
+
+    # pool = Pool(row, cat_features=categorical)
+    # sv = cbr.get_feature_importance(pool, type="ShapValues")
+    # contrib = pd.Series(sv[0, :-1], index=cbr.feature_names_)
+    # base = sv[0, -1]
+    # print("база:", base, " сумма вкладов:", contrib.sum())
+    # print("база + вклады:", base + contrib.sum())
+    # print("предсказание модели:", cbr.predict(row)[0])
+    # contrib.sort_values(key=lambda s: s.abs(), ascending=False).head(10)
+    return
+
+
+@app.cell
+def _(X_train, mask, plt, y_train):
+    plt.scatter(X_train["GrLivArea"], y_train[mask], s=10, c="red")
+    plt.xlabel("GrLivArea")
+    plt.ylabel("SalePrice")
+
+
+@app.cell
+def _():
+    return
 
 
 if __name__ == "__main__":
