@@ -18,6 +18,8 @@ def _():
     return (
         CatBoostRegressor,
         KFold,
+        XGBRegressor,
+        lgb,
         np,
         pd,
         plt,
@@ -30,7 +32,7 @@ def _():
 def _(pd):
     train = pd.read_csv("data/train.csv")
     y = train["SalePrice"]
-    X=train.drop(columns=["SalePrice"])
+    X=train.drop(columns=["SalePrice", "Id"])
     return X, y
 
 
@@ -57,76 +59,91 @@ def _(X, np, train_test_split, y):
     X_train, X_val, y_train, y_val = train_test_split(X_tmp, y_tmp,test_size=0.25, shuffle=True, random_state=42)
 
     y_train_log = np.log1p(y_train)
+    return X_train, X_val, y_train, y_train_log, y_val
 
+
+@app.cell
+def _(X_train, plt, y_train):
+    plt.scatter(X_train["GrLivArea"], y_train, s=10, c="red")
+    plt.xlabel("GrLivArea")
+    plt.ylabel("SalePrice")
+
+
+@app.cell
+def _(X_train, X_val, y_train_log, y_val):
     # after scatter plot and SHAT we decide to split like this
     mask = X_train["GrLivArea"] < 4000
-    X_train = X_train[mask]
-    y_train_log = y_train_log[mask]
-    return X_train, X_val, mask, y_train, y_train_log, y_val
+    X_train_mask = X_train[mask]
+    y_train_log_mask = y_train_log[mask]
+    mask_val = X_val["GrLivArea"] < 4000
+    X_val_mask = X_val[mask_val]
+    y_val_mask = y_val[mask_val]
+    return X_train_mask, X_val_mask, mask, y_train_log_mask, y_val_mask
 
 
 @app.cell
 def _(
     CatBoostRegressor,
     KFold,
-    X_train,
-    X_val,
+    X_train_mask,
+    X_val_mask,
     categorical,
     np,
     pd,
     root_mean_squared_error,
-    y_train_log,
-    y_val,
+    y_train_log_mask,
+    y_val_mask,
 ):
-    oof = pd.Series(0.0, index=X_train.index)
+    oof = pd.Series(0.0, index=X_train_mask.index)
 
     kf = KFold(n_splits=5, shuffle=True, random_state=42)
-    fold_rmse1 = []
-    for tr_idx, va_idx in kf.split(X_train):
+    fold_rmse_cat = []
+    for tr_idx, va_idx in kf.split(X_train_mask):
         model = CatBoostRegressor(
             learning_rate=0.05, iterations=4000, depth=5,
             cat_features=categorical, verbose=False, random_seed=42,
         )
         model.fit(
-            X_train.iloc[tr_idx], y_train_log.iloc[tr_idx],
-            eval_set=(X_val, np.log1p(y_val)),
+            X_train_mask.iloc[tr_idx], y_train_log_mask.iloc[tr_idx],
+            eval_set=(X_val_mask, np.log1p(y_val_mask)),
             early_stopping_rounds=150,
         )
-        pred = model.predict(X_train.iloc[va_idx])
+        pred = model.predict(X_train_mask.iloc[va_idx])
         oof.iloc[va_idx] = pred
-        fold_rmse1.append(root_mean_squared_error(y_train_log.iloc[va_idx], pred))
+        fold_rmse_cat.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx], pred))
         print(f"Num trees: {model.best_iteration_}")
-    return fold_rmse1, oof
+    return fold_rmse_cat, oof
 
 
 @app.cell
-def _(fold_rmse1, np):
-    print("RMSE по фолдам:", fold_rmse1)
-    print(f"среднее: {np.mean(fold_rmse1):.5f} +- {np.std(fold_rmse1):.5f}")
+def _(fold_rmse_cat, np):
+    print("RMSE по фолдам:", fold_rmse_cat)
+    print(f"среднее: {np.mean(fold_rmse_cat):.5f} +- {np.std(fold_rmse_cat):.5f}")
 
 
 @app.cell
-def _(y_train_log):
-    print(y_train_log.std())
+def _(y_train_log_mask):
+    print(y_train_log_mask.std())
 
 
 @app.cell
-def _(oof, root_mean_squared_error, y_train_log):
+def _(np, oof, root_mean_squared_error, y_train_log_mask):
     print((oof==0).sum())
-    print(root_mean_squared_error(y_train_log, oof))
+    print(root_mean_squared_error(y_train_log_mask, oof))
+    print(root_mean_squared_error(np.expm1(oof), np.expm1(y_train_log_mask)))
 
 
 @app.cell
-def _(oof, y_train_log):
-    errors = y_train_log - oof
+def _(oof, y_train_log_mask):
+    errors = y_train_log_mask - oof
     worst = errors.abs().sort_values(ascending=False).head(10).index
     worst
     return errors, worst
 
 
 @app.cell
-def _(X_train, errors, np, oof, worst, y_train):
-    result = X_train.loc[worst, ["GrLivArea", "OverallQual", "Neighborhood"]]
+def _(X_train_mask, errors, np, oof, worst, y_train):
+    result = X_train_mask.loc[worst, ["GrLivArea", "OverallQual", "Neighborhood"]]
     result["real price"] = y_train.loc[worst].round()
     result["pred price"] = np.expm1(oof.loc[worst]).round()
     result["errors"] = errors.loc[worst].round(3)
@@ -140,8 +157,8 @@ def _():
     #     cat_features=categorical, verbose=False, random_seed=42,
     # )
     # cbr.fit(
-    #     X_train, y_train_log,
-    #     eval_set=(X_val, np.log1p(y_val)),
+    #     X_train_mask, y_train_log_mask,
+    #     eval_set=(X_val_mask, np.log1p(y_val_mask)),
     #     early_stopping_rounds=150,
     # )
     return
@@ -151,7 +168,7 @@ def _():
 def _():
     # SHAP
 
-    # row = X_train.loc[[1298]]
+    # row = X_train_mask.loc[[1298]]
 
     # pool = Pool(row, cat_features=categorical)
     # sv = cbr.get_feature_importance(pool, type="ShapValues")
@@ -165,15 +182,138 @@ def _():
 
 
 @app.cell
-def _(X_train, mask, plt, y_train):
-    plt.scatter(X_train["GrLivArea"], y_train[mask], s=10, c="red")
+def _(X_train_mask, mask, plt, y_train):
+    plt.scatter(X_train_mask["GrLivArea"], y_train[mask], s=10, c="red")
     plt.xlabel("GrLivArea")
     plt.ylabel("SalePrice")
 
 
 @app.cell
-def _():
-    return
+def _(X, X_train_mask, X_val_mask, categorical, np, y_val_mask):
+    Xc = X.copy()
+    Xc[categorical] = Xc[categorical].astype("category")
+
+    Xc_train = Xc.loc[X_train_mask.index]
+    Xc_val = Xc.loc[X_val_mask.index]
+    y_val_log = np.log1p(y_val_mask)
+    return Xc_train, Xc_val, y_val_log
+
+
+@app.cell
+def _(
+    KFold,
+    Xc_train,
+    Xc_val,
+    lgb,
+    pd,
+    root_mean_squared_error,
+    y_train_log_mask,
+    y_val_log,
+):
+    kf_light = KFold(n_splits=5, shuffle=True, random_state=42)
+    oof_light = pd.Series(0.0, index=Xc_train.index)
+    fold_rmse_light = []
+    for tr_idx_light, va_idx_light in kf_light.split(Xc_train):
+        light = lgb.LGBMRegressor(
+            learning_rate=0.05, n_estimators=4000, num_leaves=31,
+            reg_lambda=2, subsample=0.9, verbose=-1, subsample_freq=1,
+            random_state=42
+        )
+        light.fit(
+            Xc_train.iloc[tr_idx_light], y_train_log_mask.iloc[tr_idx_light],
+            eval_set=[(Xc_val, y_val_log)],
+            callbacks=[lgb.early_stopping(150, verbose=False)]
+        )
+        pred_light = light.predict(Xc_train.iloc[va_idx_light])
+        oof_light.iloc[va_idx_light] = pred_light
+        fold_rmse_light.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx_light], pred_light))
+        print(f"Num trees: {light.best_iteration_}")
+    return fold_rmse_light, oof_light
+
+
+@app.cell
+def _(fold_rmse_light, np):
+    print(fold_rmse_light)
+    print(f"{np.mean(fold_rmse_light):.3f} +- {np.std(fold_rmse_light):.3f}")
+
+
+@app.cell
+def _(oof_light, root_mean_squared_error, y_train_log_mask):
+    print(root_mean_squared_error(oof_light, y_train_log_mask))
+
+
+@app.cell
+def _(np, oof_light, root_mean_squared_error, y_train_log_mask):
+    print(root_mean_squared_error(np.expm1(oof_light), np.expm1(y_train_log_mask)))
+
+
+@app.cell
+def _(XGBRegressor):
+    XGBRegressor().get_params()
+
+
+@app.cell
+def _(
+    KFold,
+    XGBRegressor,
+    Xc_train,
+    Xc_val,
+    pd,
+    root_mean_squared_error,
+    y_train_log_mask,
+    y_val_log,
+):
+    kf_xgboost = KFold(n_splits=5, shuffle=True, random_state=42)
+    oof_xgb = pd.Series(0.0, index=Xc_train.index)
+    fold_rmse_xgb = []
+    for tr_idx_xg, va_idx_xg in kf_xgboost.split(Xc_train):
+        xgb = XGBRegressor(
+            learning_rate=0.05, n_estimators=4000, early_stopping_rounds=150,
+            enable_categorical=True, tree_method="hist", subsample=0.9, max_depth=5,
+            reg_lambda=2, random_state=42
+        )
+        xgb.fit(
+            Xc_train.iloc[tr_idx_xg], y_train_log_mask.iloc[tr_idx_xg],
+            eval_set=[(Xc_val, y_val_log)], verbose=False
+        )
+        pred_xgb = xgb.predict(Xc_train.iloc[va_idx_xg])
+        oof_xgb.iloc[va_idx_xg] = pred_xgb
+        fold_rmse_xgb.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx_xg], pred_xgb))
+        print(f"Num trees: {xgb.best_iteration + 1}")
+    return fold_rmse_xgb, oof_xgb
+
+
+@app.cell
+def _(fold_rmse_xgb, np, oof_xgb, root_mean_squared_error, y_train_log_mask):
+    print(fold_rmse_xgb)
+    print(f"{np.mean(fold_rmse_xgb):.3f} +- {np.std(fold_rmse_xgb):.3f}")
+    print(root_mean_squared_error(np.expm1(oof_xgb), np.expm1(y_train_log_mask)))
+    print(root_mean_squared_error(oof_xgb, y_train_log_mask))
+
+
+@app.cell
+def _(fold_rmse_cat, fold_rmse_light, fold_rmse_xgb, pd):
+    res_arr = pd.DataFrame({
+        "catboost": fold_rmse_cat,
+        "lightgbm": fold_rmse_light,
+        "xgboost": fold_rmse_xgb
+    })
+    res_arr
+
+
+@app.cell
+def _(fold_rmse_cat, fold_rmse_light, fold_rmse_xgb, np, pd):
+    res = pd.DataFrame({
+        "catboost": np.mean(fold_rmse_cat),
+        "lightgbm": np.mean(fold_rmse_light),
+        "xgboost": np.mean(fold_rmse_xgb),
+    }, index=[1])
+    return (res,)
+
+
+@app.cell
+def _(res):
+    res
 
 
 if __name__ == "__main__":
