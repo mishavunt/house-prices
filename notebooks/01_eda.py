@@ -81,8 +81,32 @@ def _(train):
 
 
 @app.cell
+def _(plt, train):
+    outliers = train[train["GrLivArea"] > 4000]
+    plt.scatter(train["GrLivArea"], train["SalePrice"], s=10, c="blue")
+    plt.scatter(outliers["GrLivArea"], outliers["SalePrice"], s=40, c="red")
+    plt.xlabel("GrLivArea")
+    plt.ylabel("SalePrice")
+
+
+@app.cell
 def _():
-    return
+    import marimo as mo
+
+    return (mo,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Выбросы
+
+    На графике `GrLivArea` против `SalePrice` видно, что цена растёт с площадью, но два дома (красные точки справа внизу, площадь 4676 и 5642 кв. футов) стоят всего около 185 000 и 160 000 $. Это сильно ниже цен домов такой же площади, они ломают общую зависимость.
+
+    Их же модель CatBoost предсказывала хуже всего: таблица худших ошибок в `notebook1.py` показала завышение примерно в три раза.
+
+    Решение: в `notebook1.py` убраны из обучения все дома с `GrLivArea > 4000`. Побочный эффект: отфильтрованы и очень дорогие дома (около 745 000 $), которые как раз лежат на тренде. Возможный следующий эксперимент: убрать только два «подозрительных» дома.
+    """)
 
 
 if __name__ == "__main__":
