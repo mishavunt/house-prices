@@ -14,6 +14,7 @@ def _():
     from sklearn.metrics import mean_squared_error, root_mean_squared_error
     import numpy as np
     import matplotlib.pyplot as plt
+    import optuna
 
     return (
         CatBoostRegressor,
@@ -21,6 +22,7 @@ def _():
         XGBRegressor,
         lgb,
         np,
+        optuna,
         pd,
         plt,
         root_mean_squared_error,
@@ -82,11 +84,24 @@ def _(X_train, X_val, y_train_log, y_val):
 
 
 @app.cell
+def _(X, X_train_mask, X_val_mask):
+    X_sf = X.copy()
+    X_sf["TotalSF"] = X_sf["1stFlrSF"] + X_sf["2ndFlrSF"] + X_sf["TotalBsmtSF"]
+    X_sf = X_sf.drop(columns=["1stFlrSF", "2ndFlrSF", "TotalBsmtSF"])
+
+    X_train_sf = X_sf.loc[X_train_mask.index]
+    X_val_sf = X_sf.loc[X_val_mask.index]
+    return X_train_sf, X_val_sf
+
+
+@app.cell
 def _(
     CatBoostRegressor,
     KFold,
     X_train_mask,
+    X_train_sf,
     X_val_mask,
+    X_val_sf,
     categorical,
     np,
     pd,
@@ -95,9 +110,12 @@ def _(
     y_val_mask,
 ):
     oof = pd.Series(0.0, index=X_train_mask.index)
+    oof_sf = pd.Series(0.0, index=X_train_sf.index)
 
     kf = KFold(n_splits=5, shuffle=True, random_state=42)
     fold_rmse_cat = []
+    fold_rmse_cat_sf = []
+    print("---------------------------")
     for tr_idx, va_idx in kf.split(X_train_mask):
         model = CatBoostRegressor(
             learning_rate=0.05, iterations=4000, depth=5,
@@ -111,14 +129,44 @@ def _(
         pred = model.predict(X_train_mask.iloc[va_idx])
         oof.iloc[va_idx] = pred
         fold_rmse_cat.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx], pred))
-        print(f"Num trees: {model.best_iteration_}")
-    return fold_rmse_cat, oof
+        print(f"Num trees def: {model.best_iteration_}")
+
+        model_sf = CatBoostRegressor(
+            learning_rate=0.05, iterations=4000, depth=5,
+            cat_features=categorical, verbose=False, random_seed=42,
+        )
+        model_sf.fit(
+            X_train_sf.iloc[tr_idx], y_train_log_mask.iloc[tr_idx],
+            eval_set=(X_val_sf, np.log1p(y_val_mask)),
+            early_stopping_rounds=150,
+        )
+        pred = model_sf.predict(X_train_sf.iloc[va_idx])
+        oof_sf.iloc[va_idx] = pred
+        fold_rmse_cat_sf.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx], pred))
+        print(f"Num trees sf: {model_sf.best_iteration_}")
+        print("---------------------------")
+    return fold_rmse_cat, fold_rmse_cat_sf, kf, oof
 
 
 @app.cell
 def _(fold_rmse_cat, np):
     print("RMSE по фолдам:", fold_rmse_cat)
     print(f"среднее: {np.mean(fold_rmse_cat):.5f} +- {np.std(fold_rmse_cat):.5f}")
+
+
+@app.cell
+def _(fold_rmse_cat_sf, np):
+    print("RMSE по фолдам:", fold_rmse_cat_sf)
+    print(f"среднее: {np.mean(fold_rmse_cat_sf):.5f} +- {np.std(fold_rmse_cat_sf):.5f}")
+
+
+@app.cell
+def _(fold_rmse_cat, fold_rmse_cat_sf, pd):
+    pd.DataFrame({
+        "base": pd.Series(fold_rmse_cat).round(5),
+        "sf": pd.Series(fold_rmse_cat_sf).round(5),
+        "total_diff": (pd.Series(fold_rmse_cat)-pd.Series(fold_rmse_cat_sf)).round(5)
+    })
 
 
 @app.cell
@@ -314,6 +362,62 @@ def _(fold_rmse_cat, fold_rmse_light, fold_rmse_xgb, np, pd):
 @app.cell
 def _(res):
     res
+
+
+@app.cell
+def _():
+    # model = CatBoostRegressor(
+    #         learning_rate=0.05, iterations=4000, depth=5,
+    #         cat_features=categorical, verbose=False, random_seed=42,
+    #     )
+    return
+
+
+@app.cell
+def _(
+    CatBoostRegressor,
+    X_train_mask,
+    X_val_mask,
+    categorical,
+    kf,
+    np,
+    optuna,
+    root_mean_squared_error,
+    y_train_log_mask,
+    y_val_mask,
+):
+    def objective(trial):
+        params ={
+            "depth": trial.suggest_int("depth", 3, 8),
+            "l2_leaf_reg": trial.suggest_float("l2_leaf_reg", 1, 20, log=True),
+            "random_strength": trial.suggest_float("random_strength", 0.1, 5, log=True)
+        }
+        scores = []
+        for tr, va in kf.split(X_train_mask):
+            model = CatBoostRegressor(
+                learning_rate=0.1, iterations=2000, cat_features=categorical,
+                verbose=False, random_seed=42, thread_count=4,
+                **params
+            )
+            model.fit(
+                X_train_mask.iloc[tr], y_train_log_mask.iloc[tr],
+                eval_set=(X_val_mask, np.log1p(y_val_mask)),
+                early_stopping_rounds=100
+            )
+            pred = model.predict(X_train_mask.iloc[va])
+            scores.append(root_mean_squared_error(y_train_log_mask.iloc[va], pred))
+        return np.mean(scores)
+
+    study = optuna.create_study(
+        direction="minimize", sampler=optuna.samplers.TPESampler(seed=42)
+    )
+    study.optimize(objective,n_trials=20)
+    return (study,)
+
+
+@app.cell
+def _(study):
+    study.best_value, study.best_params
 
 
 if __name__ == "__main__":
