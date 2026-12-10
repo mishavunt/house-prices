@@ -109,7 +109,7 @@ def _(
     y_train_log_mask,
     y_val_mask,
 ):
-    oof = pd.Series(0.0, index=X_train_mask.index)
+    oof_cat = pd.Series(0.0, index=X_train_mask.index)
     oof_sf = pd.Series(0.0, index=X_train_sf.index)
 
     kf = KFold(n_splits=5, shuffle=True, random_state=42)
@@ -127,7 +127,7 @@ def _(
             early_stopping_rounds=150,
         )
         pred = model.predict(X_train_mask.iloc[va_idx])
-        oof.iloc[va_idx] = pred
+        oof_cat.iloc[va_idx] = pred
         fold_rmse_cat.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx], pred))
         print(f"Num trees def: {model.best_iteration_}")
 
@@ -145,7 +145,7 @@ def _(
         fold_rmse_cat_sf.append(root_mean_squared_error(y_train_log_mask.iloc[va_idx], pred))
         print(f"Num trees sf: {model_sf.best_iteration_}")
         print("---------------------------")
-    return fold_rmse_cat, fold_rmse_cat_sf, kf, oof
+    return fold_rmse_cat, fold_rmse_cat_sf, kf, oof_cat
 
 
 @app.cell
@@ -175,25 +175,25 @@ def _(y_train_log_mask):
 
 
 @app.cell
-def _(np, oof, root_mean_squared_error, y_train_log_mask):
-    print((oof==0).sum())
-    print(root_mean_squared_error(y_train_log_mask, oof))
-    print(root_mean_squared_error(np.expm1(oof), np.expm1(y_train_log_mask)))
+def _(np, oof_cat, root_mean_squared_error, y_train_log_mask):
+    print((oof_cat==0).sum())
+    print(root_mean_squared_error(y_train_log_mask, oof_cat))
+    print(root_mean_squared_error(np.expm1(oof_cat), np.expm1(y_train_log_mask)))
 
 
 @app.cell
-def _(oof, y_train_log_mask):
-    errors = y_train_log_mask - oof
+def _(oof_cat, y_train_log_mask):
+    errors = y_train_log_mask - oof_cat
     worst = errors.abs().sort_values(ascending=False).head(10).index
     worst
     return errors, worst
 
 
 @app.cell
-def _(X_train_mask, errors, np, oof, worst, y_train):
+def _(X_train_mask, errors, np, oof_cat, worst, y_train):
     result = X_train_mask.loc[worst, ["GrLivArea", "OverallQual", "Neighborhood"]]
     result["real price"] = y_train.loc[worst].round()
-    result["pred price"] = np.expm1(oof.loc[worst]).round()
+    result["pred price"] = np.expm1(oof_cat.loc[worst]).round()
     result["errors"] = errors.loc[worst].round(3)
     result
 
@@ -418,6 +418,116 @@ def _(
 @app.cell
 def _(study):
     study.best_value, study.best_params
+
+
+@app.cell
+def _(
+    oof_cat,
+    oof_light,
+    oof_xgb,
+    pd,
+    root_mean_squared_error,
+    y_train_log_mask,
+):
+    oof_mean = (oof_cat+oof_light+oof_xgb) / 3
+
+    pd.Series({
+        "cat": root_mean_squared_error(y_train_log_mask, oof_cat),
+        "xgb": root_mean_squared_error(y_train_log_mask, oof_xgb),
+        "light": root_mean_squared_error(y_train_log_mask, oof_light),
+        "mean": root_mean_squared_error(y_train_log_mask, oof_mean)
+    })
+
+
+@app.cell
+def _(oof_cat, oof_light, oof_xgb, pd, y_train_log_mask):
+    errors_df=pd.DataFrame({
+        "cat": y_train_log_mask - oof_cat,
+        "xgb": y_train_log_mask - oof_xgb,
+        "light": y_train_log_mask - oof_light
+    })
+
+    errors_df.corr()
+
+
+@app.cell
+def _(X_train, X_val, y_train):
+    print(X_train[X_train["GrLivArea"] >= 4000].index)
+    print(X_val[X_val["GrLivArea"] >= 4000].index)
+    print(y_train.loc[523])
+    print(y_train.loc[1298])
+    print(y_train.loc[1182])
+
+
+@app.cell
+def _(X_train, y_train, y_train_log):
+    bad = [523, 1298]
+    X_train2 = X_train.drop(index=bad)
+    y_train_log2 = y_train_log.drop(index=bad)
+    print(len(X_train), len(X_train2), len(y_train), len(y_train_log2))
+    return X_train2, y_train_log2
+
+
+@app.cell
+def _(
+    CatBoostRegressor,
+    X_train2,
+    X_val,
+    categorical,
+    kf,
+    np,
+    pd,
+    root_mean_squared_error,
+    y_train_log2,
+    y_val,
+):
+    oof_bad = pd.Series(0.0, index=X_train2.index)
+    fold_rmse_bad = []
+    for tr_bad, va_bad in kf.split(X_train2):
+        bad_model = CatBoostRegressor(
+            learning_rate=0.05, iterations=4000, depth=5,
+            cat_features=categorical, verbose=False, random_seed=42,
+        )
+        bad_model.fit(
+            X_train2.iloc[tr_bad], y_train_log2.iloc[tr_bad],
+            eval_set=(X_val, np.log1p(y_val)),
+            early_stopping_rounds=150
+        )
+        pred_bad = bad_model.predict(X_train2.iloc[va_bad])
+        oof_bad.iloc[va_bad] = pred_bad
+        fold_rmse_bad.append(root_mean_squared_error(y_train_log2.iloc[va_bad], pred_bad))
+    return fold_rmse_bad, oof_bad
+
+
+@app.cell
+def _(fold_rmse_bad, np, oof_bad, root_mean_squared_error, y_train_log2):
+    print(fold_rmse_bad)
+    print(f"Mean: {np.mean(fold_rmse_bad)} +- {np.std(fold_rmse_bad)}")
+    print(root_mean_squared_error(y_train_log2, oof_bad))
+
+
+@app.cell
+def _(
+    X_train_mask,
+    oof_bad,
+    oof_cat,
+    root_mean_squared_error,
+    y_train_log_mask,
+):
+    common = X_train_mask.index
+
+    print(f"cat: {root_mean_squared_error(y_train_log_mask, oof_cat)}")
+    print(f"bad: {root_mean_squared_error(y_train_log_mask, oof_bad.loc[common])}")
+    return (common,)
+
+
+@app.cell
+def _(X_train2, common, np, oof_bad, pd, y_train_log2):
+    extra = X_train2.index.difference(common)
+    pd.DataFrame({
+        "real": np.expm1(y_train_log2.loc[extra]),
+        "pred": np.expm1(oof_bad.loc[extra]),
+    })
 
 
 if __name__ == "__main__":
