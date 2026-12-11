@@ -35,7 +35,7 @@ def _(pd):
     train = pd.read_csv("data/train.csv")
     y = train["SalePrice"]
     X=train.drop(columns=["SalePrice", "Id"])
-    return X, y
+    return X, train, y
 
 
 @app.cell
@@ -61,7 +61,7 @@ def _(X, np, train_test_split, y):
     X_train, X_val, y_train, y_val = train_test_split(X_tmp, y_tmp,test_size=0.25, shuffle=True, random_state=42)
 
     y_train_log = np.log1p(y_train)
-    return X_train, X_val, y_train, y_train_log, y_val
+    return X_test, X_train, X_val, y_test, y_train, y_train_log, y_val
 
 
 @app.cell
@@ -528,6 +528,86 @@ def _(X_train2, common, np, oof_bad, pd, y_train_log2):
         "real": np.expm1(y_train_log2.loc[extra]),
         "pred": np.expm1(oof_bad.loc[extra]),
     })
+
+
+@app.cell
+def _(
+    CatBoostRegressor,
+    X_test,
+    X_train_mask,
+    X_val_mask,
+    categorical,
+    np,
+    root_mean_squared_error,
+    y_test,
+    y_train_log_mask,
+    y_val_mask,
+):
+    cat_test = CatBoostRegressor(
+        learning_rate=0.05, iterations=4000, depth=5,
+        cat_features=categorical, verbose=False, random_seed=42,
+    )
+    cat_test.fit(
+        X_train_mask, y_train_log_mask,
+        eval_set=(X_val_mask, np.log1p(y_val_mask)),
+        early_stopping_rounds=150,
+    )
+
+    pred_test = cat_test.predict(X_test)
+    print(root_mean_squared_error(np.log1p(y_test), pred_test))
+    return (pred_test,)
+
+
+@app.cell
+def _(X, categorical, pd):
+    test_raw = pd.read_csv("data/test.csv")
+    test = test_raw[X.columns].copy()
+    test[categorical] = test[categorical].fillna("None")
+    return test, test_raw
+
+
+@app.cell
+def _(categorical, train, y):
+    train_f = train.drop(columns=["Id", "SalePrice"])
+    train_f[categorical] = train_f[categorical].fillna("None")
+    y_f = y[train_f["GrLivArea"] < 4000]
+    train_f = train_f[train_f["GrLivArea"] < 4000]
+    return train_f, y_f
+
+
+@app.cell
+def _(CatBoostRegressor, categorical, np, train_f, y_f):
+    n_iter = int((1292+1025+1410+1127+1063)/5)
+    cat_final = CatBoostRegressor(
+        learning_rate=0.05, iterations=n_iter, depth=5,
+        cat_features=categorical, verbose=False, random_seed=42,
+    )
+    cat_final.fit(train_f, np.log1p(y_f))
+    return (cat_final,)
+
+
+@app.cell
+def _(cat_final, test):
+    pred_final = cat_final.predict(test)
+    return (pred_final,)
+
+
+@app.cell
+def _(np, pd, pred_final, test_raw):
+    pred_price = np.expm1(pred_final)
+
+    submission = pd.DataFrame({
+        "Id": test_raw["Id"],
+        "SalePrice": pred_price
+    })
+
+    submission.to_csv("submission.csv", index=False)
+
+
+@app.cell
+def _(X_test, np, pd, pred_test, y_test):
+    err_test = pd.Series(np.log1p(y_test) - pred_test, index=X_test.index)
+    err_test.abs().sort_values(ascending=False).head(5)
 
 
 if __name__ == "__main__":
